@@ -18,8 +18,12 @@ import asyncio
 import sys
 import time
 
-from hoymiles_wifi.dtu import DTU
-from hoymiles_wifi.hoymiles import is_encrypted_dtu
+try:
+    from hoymiles_wifi.dtu import DTU
+    from hoymiles_wifi.hoymiles import is_encrypted_dtu
+except ImportError:
+    sys.exit("Missing dependency: pip install hoymiles-wifi "
+             "(or activate the project venv: source .venv/bin/activate)")
 
 
 async def main(host: str) -> None:
