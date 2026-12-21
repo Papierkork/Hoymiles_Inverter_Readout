@@ -3,3 +3,5 @@ __pycache__/
 *.pyc
 *.pb.c
 *.pb.h
+data/
+*.tmp

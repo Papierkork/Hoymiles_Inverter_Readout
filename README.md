@@ -65,6 +65,40 @@ If the installation happens to include a **DTU-Pro Gen3 / DTU-Pro-S** controller
 - DTU: warnings/alarms list, WiFi RSSI, firmware version
 - Commands: power limit (persistent % or temporary W in W), inverter on/off, restart, WiFi re-provisioning, historical power query
 
+## Local web interface (on-demand)
+
+`webapp.py` serves a small LAN page on port **8080**. It shows recent AC power,
+daily energy, total energy, grid voltage/frequency/current/power factor/
+temperature, and PV-string readings.
+
+```bash
+.venv/bin/python webapp.py 10.10.100.254 --local-addr 10.10.100.150
+# Open http://192.168.178.65:8080/ from another device on the LAN
+```
+
+The page loads cached data without contacting the inverter. Only the **Refresh**
+button (`POST /api/refresh`) reads the inverter. The coordinator enforces a
+**35-second minimum between attempts**, matching the `hoymiles-wifi` README's
+recommendation to use 35 seconds or longer. Concurrent refreshes share one
+request, and the last successful reading is saved under `data/` so it survives
+restarts. If the inverter is unreachable, the page reports `stale` and keeps
+showing the previous reading; if no reading exists, it reports `unavailable`.
+
+Run tests with:
+
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+### Overnight Wi-Fi behavior
+
+The Pi's `wpa_supplicant` and `dhcpcd` services are enabled, and the DTUBI
+profile is stored by `wpa_supplicant`; this is intended to allow automatic
+reconnection when the inverter's Wi-Fi returns. The web app itself does **not**
+start Wi-Fi, reconnect, or poll the inverter. If the inverter shuts off its
+Wi-Fi at night, refreshes will report stale cached data until the DTUBI network
+is available again. A reboot/reconnection test has not been performed.
+
 ## Sources
 
 - https://github.com/suaveolent/hoymiles-wifi (library CLI + encryption details)
