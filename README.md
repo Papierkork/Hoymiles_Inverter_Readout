@@ -76,13 +76,50 @@ temperature, and PV-string readings.
 # Open http://192.168.178.65:8080/ from another device on the LAN
 ```
 
-The page loads cached data without contacting the inverter. Only the **Refresh**
-button (`POST /api/refresh`) reads the inverter. The coordinator enforces a
-**35-second minimum between attempts**, matching the `hoymiles-wifi` README's
-recommendation to use 35 seconds or longer. Concurrent refreshes share one
+The page loads cached data without contacting the inverter. **Refresh**
+button (`POST /api/refresh`) reads on demand, and a background sampler reads
+every **3 minutes**. Both paths share the same coordinator lock and
+**35-second minimum between attempts**. Concurrent refreshes share one
 request, and the last successful reading is saved under `data/` so it survives
 restarts. If the inverter is unreachable, the page reports `stale` and keeps
-showing the previous reading; if no reading exists, it reports `unavailable`.
+showing daily/total energy while live values become dashes; if no reading
+exists, it reports `unavailable`.
+
+### Production database and plots
+
+`production.py` stores successful power readings in `data/hoymiles.db` (SQLite,
+standard library only), one row per three-minute bucket. The web interface has
+two local SVG plots, with no external libraries:
+
+- **Today (3 min):** power for the current Europe/Berlin calendar day,
+  00:00–24:00, resetting at local midnight. Missing intervals remain gaps.
+- **Hourly history:** closed UTC hours, displayed in local time. Energy is
+  calculated by trapezoidal integration of actual sample timestamps
+  (`W × seconds / 3600`), split at hour boundaries. Gaps over six minutes are
+  not bridged. Coverage seconds and sample counts show how complete each
+  approximation is; missing data is never treated as zero. Use the **History
+  range** dropdown to select All history, Today, Last 7 days, Last 30 days, or
+  a Custom range. Custom range provides native From/To calendar pickers and an
+  Apply button; both dates are inclusive Europe/Berlin calendar dates.
+
+Raw samples are pruned after 48 hours only once their hour has been saved.
+Saved hourly rows are final and remain indefinitely until manual truncation.
+`GET /api/production?view=day` and `GET /api/production?view=hourly` read the
+database without contacting the inverter. Hourly history accepts optional
+`from=YYYY-MM-DD&to=YYYY-MM-DD` inclusive Europe/Berlin bounds; malformed,
+duplicate, or reversed ranges return HTTP 400. Responses include the applied
+range and available `history_bounds`.
+
+To preview or perform manual truncation (run on the Pi):
+
+```bash
+.venv/bin/python truncate_history.py --keep-days 30
+.venv/bin/python truncate_history.py --keep-days 30 --yes
+```
+
+The first command is a read-only dry run. `--keep-days N` keeps today plus the
+preceding N−1 Europe/Berlin calendar days. Back up `data/hoymiles.db` first;
+`--yes` deletes older raw and hourly rows in one transaction.
 
 Run tests with:
 
@@ -95,9 +132,11 @@ Run tests with:
 The Pi's `wpa_supplicant` and `dhcpcd` services are enabled, and the DTUBI
 profile is stored by `wpa_supplicant`; this is intended to allow automatic
 reconnection when the inverter's Wi-Fi returns. The web app itself does **not**
-start Wi-Fi, reconnect, or poll the inverter. If the inverter shuts off its
-Wi-Fi at night, refreshes will report stale cached data until the DTUBI network
-is available again. A reboot/reconnection test has not been performed.
+start Wi-Fi, reconnect, or control polling. Its background sampler attempts a
+reading every three minutes through the same throttled coordinator as manual
+refresh. If the inverter shuts off its Wi-Fi at night, refreshes will report
+stale cached data until the DTUBI network is available again. Automatic
+association after reboot remains to be tested with the inverter powered on.
 
 ## Sources
 

@@ -83,6 +83,25 @@ class RefreshCoordinatorTests(unittest.TestCase):
         self.assertEqual(result["status"], "stale")
         self.assertIn("Wi-Fi unreachable", result["message"])
 
+    def test_throttled_refresh_after_failure_keeps_unreachable_message(self):
+        clock = FakeClock()
+        calls = []
+
+        def read():
+            calls.append(1)
+            raise RuntimeError("inverter unreachable")
+
+        coordinator = RefreshCoordinator(read, minimum_interval=35, clock=clock)
+        first = coordinator.refresh()
+        clock.now += 10
+        second = coordinator.refresh()
+
+        self.assertEqual(first["status"], "unavailable")
+        self.assertEqual(second["status"], "cached")
+        self.assertIn("inverter unreachable", second["message"])
+        self.assertIn("try again in 25 seconds.", second["message"])
+        self.assertEqual(len(calls), 1)
+
     def test_failed_first_refresh_has_no_cached_reading(self):
         def read():
             raise OSError("Wi-Fi unreachable")

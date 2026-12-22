@@ -113,6 +113,8 @@ class RefreshCoordinator:
             now = self.clock()
             if self._last_attempt is not None and now - self._last_attempt < self.minimum_interval:
                 remaining = self.minimum_interval - (now - self._last_attempt)
+                if self._last_error:
+                    return self._response("cached", f"{self._last_error}; try again in {remaining:.0f} seconds.")
                 return self._response("cached", f"Refresh skipped; try again in {remaining:.0f} seconds.")
 
             self._last_attempt = now
